@@ -1,0 +1,36 @@
+{
+  "name": "youtube-feed-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for the watching side of YouTube: home feed, history, search and transcripts",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Servus-Altissimi/youtube-feed-mcp.git"
+  },
+  "type": "module",
+  "bin": {
+    "youtube-feed-mcp": "bin/youtube-feed-mcp"
+  },
+  "files": [
+    "bin",
+    "build"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "start": "bin/youtube-feed-mcp"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "youtubei.js": "^18.2.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}
