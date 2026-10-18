@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+# YouTube's response headers for a signed-in session exceed Node's 16 KiB default
+exec node --no-warnings --max-http-header-size=65536 "$here/build/index.js" "$@"
