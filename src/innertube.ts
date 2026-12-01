@@ -109,10 +109,15 @@ function collectVideos(root: any, limit: number): VideoItem[] {
 type Entry = { yt: Innertube; mode: "cookie" | "anon"; cookieDb?: string };
 
 export class InnertubeSource implements Source {
-  #accounts: AccountsConfig = loadAccounts();
+  #config?: AccountsConfig;
   #sessions = new Map<string, Promise<Entry>>();
   // By `${account}:${videoId}`. A block needs the token of the feed that showed the video; the next feed differs.
   #feedTokens = new Map<string, FeedTokens>();
+
+  // Read on first use, so that a mistake in the file reaches the caller and does not stop the server.
+  get #accounts(): AccountsConfig {
+    return this.#config ??= loadAccounts();
+  }
 
   listAccounts(): { names: string[]; default: string } {
     return { names: Object.keys(this.#accounts.accounts), default: this.#accounts.default };
@@ -156,13 +161,15 @@ export class InnertubeSource implements Source {
   }
 
   async status(): Promise<StatusReport> {
-    const report: StatusReport = {
-      library: VERSION, session: "error", signed_in: false,
-      accounts: Object.keys(this.#accounts.accounts), active_account: this.#accounts.default,
-    };
+    const report: StatusReport = { library: VERSION, session: "error", signed_in: false };
     let e: Entry;
-    try { e = await this.#session(); }
-    catch (err) { report.failed_step = "create session"; report.detail = String((err as Error).message); return report; }
+    try {
+      report.failed_step = "read accounts.json";
+      const { names, default: active } = this.listAccounts();
+      Object.assign(report, { accounts: names, active_account: active, failed_step: "create session" });
+      e = await this.#session();
+    } catch (err) { report.detail = String((err as Error).message); return report; }
+    delete report.failed_step;
     report.session = "ok";
     report.signed_in = this.#signedIn(e);
     if (report.signed_in && e.mode === "cookie" && e.cookieDb) report.detail = `cookie auth from ${e.cookieDb}`;

@@ -20,25 +20,23 @@ export function accountsPath(): string {
   return process.env.YOUTUBE_FEED_MCP_ACCOUNTS ?? join(homedir(), ".config", "youtube-feed-mcp", "accounts.json");
 }
 
-/** The accounts in accounts.json, or one called "default" when there is no such file. */
+/** The accounts in accounts.json, or one called "default" without that file. Throws on a file with a mistake in it:
+ * guessing could send a write to the wrong account. */
 export function loadAccounts(): AccountsConfig {
-  const p = accountsPath();
-  if (existsSync(p)) {
-    try {
-      const cfg = JSON.parse(readFileSync(p, "utf8"));
-      const accounts = cfg?.accounts;
-      if (accounts && typeof accounts === "object" && Object.keys(accounts).length) {
-        const dflt = typeof cfg.default === "string" && accounts[cfg.default] ? cfg.default : Object.keys(accounts)[0];
-        return { default: dflt, accounts };
-      }
-    } catch { /* malformed; fall back to implicit default */ }
-  }
-  return { default: "default", accounts: { default: {} } };
+  const path = accountsPath();
+  if (!existsSync(path)) return { default: "default", accounts: { default: {} } };
+  const text = readFileSync(path, "utf8");
+  let cfg: any;
+  // The parser's own message quotes the file, which can hold a cookie.
+  try { cfg = JSON.parse(text); } catch { throw new Error("accounts.json is not valid JSON"); }
+  const names = Object.keys(cfg?.accounts ?? {});
+  if (!names.length) throw new Error("accounts.json has no accounts");
+  const dflt = cfg.default ?? names[0];
+  if (!names.includes(dflt)) throw new Error(`the default in accounts.json is not one of its accounts: ${names.join(", ")}`);
+  return { default: dflt, accounts: cfg.accounts };
 }
 
-export function resolveAccount(cfg: AccountsConfig, name?: string): { name: string; account: Account } {
-  const n = name ?? cfg.default;
-  const account = cfg.accounts[n];
-  if (!account) throw new Error(`unknown account '${n}'; configured: ${Object.keys(cfg.accounts).join(", ")}`);
-  return { name: n, account };
+export function resolveAccount(cfg: AccountsConfig, name = cfg.default): { name: string; account: Account } {
+  if (!Object.hasOwn(cfg.accounts, name)) throw new Error(`unknown account '${name}'; configured: ${Object.keys(cfg.accounts).join(", ")}`);
+  return { name, account: cfg.accounts[name] };
 }
