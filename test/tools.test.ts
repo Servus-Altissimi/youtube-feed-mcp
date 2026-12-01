@@ -116,6 +116,41 @@ describe("personal feeds require sign-in", () => {
 });
 
 describe("writes are gated on confirm", () => {
+  it("every preview names the account it would use", async () => {
+    const fake = new FakeSource();
+    const c = await connect(fake);
+    const video = "dQw4w9WgXcQ";
+    const writes = {
+      rate: { video, rating: "like" }, subscribe: { channel: "@example", on: true }, comment: { video, text: "hi" },
+      watch: { ids: [video] }, forget: { video }, not_interested: { video },
+    };
+    for (const [name, args] of Object.entries(writes)) {
+      expect(payload(await c.callTool({ name, arguments: args })), name).toMatchObject({ dry_run: true, account: "default" });
+      expect(payload(await c.callTool({ name, arguments: { ...args, account: "alt" } })).account, name).toBe("alt");
+      const r: any = await c.callTool({ name, arguments: { ...args, account: "atl" } });
+      expect(r.isError, name).toBe(true);
+    }
+    expect(fake.calls).toEqual([]);
+  });
+  it("a preview refuses what the write would refuse", async () => {
+    const c = await connect(new FakeSource());
+    const bad = {
+      subscribe: { channel: "https://evil.com/@x", on: true },
+      watch: { ids: ["dQw4w9WgXcQ", "https://evil.com/x"] },
+    };
+    for (const [name, args] of Object.entries(bad)) {
+      const r: any = await c.callTool({ name, arguments: args });
+      expect(r.isError, name).toBe(true);
+    }
+  });
+  it("only a real true confirms", async () => {
+    const fake = new FakeSource();
+    const c = await connect(fake);
+    for (const confirm of ["true", 1, false]) {
+      await c.callTool({ name: "rate", arguments: { video: "dQw4w9WgXcQ", rating: "like", confirm } }).catch(() => {});
+    }
+    expect(fake.calls).toEqual([]);
+  });
   it("rate without confirm previews and touches nothing", async () => {
     const fake = new FakeSource();
     const c = await connect(fake);

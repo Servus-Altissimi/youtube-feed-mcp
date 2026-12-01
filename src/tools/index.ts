@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Source } from "../source.js";
-import { videoId, clamp } from "../util.js";
+import { videoId, channelRef, clamp } from "../util.js";
 
 const LIST_MAX = 50;
 const IDS_MAX = 50;
@@ -14,9 +14,11 @@ const fail = (e: unknown) => ({
   content: [{ type: "text" as const, text: e instanceof Error ? e.message : String(e) }],
   isError: true,
 });
+const tooMany = (ids: string[]) => new Error(`too many ids: ${ids.length} (max ${IDS_MAX})`);
+
 /** Runs one call per video. A failed one does not take the others with it. */
 async function each(ids: string[], call: (id: string) => Promise<unknown>) {
-  if (ids.length > IDS_MAX) return fail(new Error(`too many ids: ${ids.length} (max ${IDS_MAX})`));
+  if (ids.length > IDS_MAX) return fail(tooMany(ids));
   const results = await Promise.all(ids.map(async (raw) => {
     try {
       const id = videoId(raw);
@@ -30,6 +32,14 @@ const read = { readOnlyHint: true } as const;
 const write = { readOnlyHint: false } as const;
 
 export function registerTools(server: McpServer, source: Source): void {
+  /** What a write would do and on which account. Throws where the write itself would. */
+  const preview = (action: string, account: string | undefined, details: object) => {
+    const { names, default: active } = source.listAccounts();
+    const name = account ?? active;
+    if (!names.includes(name)) throw new Error(`unknown account '${name}'; configured: ${names.join(", ")}`);
+    return ok({ dry_run: true, action, account: name, ...details, note: "re-run with confirm:true to apply" });
+  };
+
   server.registerTool("status", {
     description: "Health check: library, InnerTube session, whether you are signed in, and which step failed. Call this first when anything errors.",
     inputSchema: {},
@@ -187,7 +197,7 @@ export function registerTools(server: McpServer, source: Source): void {
   }, async ({ video, rating, account, confirm }) => {
     try {
       const id = videoId(video);
-      if (!confirm) return ok({ dry_run: true, action: `rate:${rating}`, target: id, note: "re-run with confirm:true to apply" });
+      if (!confirm) return preview(`rate:${rating}`, account, { target: id });
       return ok(await source.rate(id, rating, account));
     } catch (e) { return fail(e); }
   });
@@ -203,7 +213,8 @@ export function registerTools(server: McpServer, source: Source): void {
     annotations: { ...write, title: "Subscribe" },
   }, async ({ channel, on, account, confirm }) => {
     try {
-      if (!confirm) return ok({ dry_run: true, action: on ? "subscribe" : "unsubscribe", target: channel, note: "re-run with confirm:true to apply" });
+      channelRef(channel);
+      if (!confirm) return preview(on ? "subscribe" : "unsubscribe", account, { target: channel });
       return ok(await source.subscribe(channel, on, account));
     } catch (e) { return fail(e); }
   });
@@ -220,7 +231,7 @@ export function registerTools(server: McpServer, source: Source): void {
   }, async ({ video, text, account, confirm }) => {
     try {
       const id = videoId(video);
-      if (!confirm) return ok({ dry_run: true, action: "comment", target: id, text, note: "re-run with confirm:true to apply" });
+      if (!confirm) return preview("comment", account, { target: id, text });
       return ok(await source.comment(id, text, account));
     } catch (e) { return fail(e); }
   });
@@ -235,10 +246,12 @@ export function registerTools(server: McpServer, source: Source): void {
     },
     annotations: { ...write, title: "Watch" },
   }, async ({ ids, seconds, account, confirm }) => {
-    if (ids.length > IDS_MAX) return fail(new Error(`too many ids: ${ids.length} (max ${IDS_MAX})`));
     const secs = seconds === undefined ? undefined : Math.max(5, seconds);
-    if (!confirm) return ok({ dry_run: true, action: "watch", targets: ids, seconds: secs ?? "full video", note: "re-run with confirm:true to apply" });
-    return each(ids, (id) => source.watch(id, secs, account));
+    if (confirm) return each(ids, (id) => source.watch(id, secs, account));
+    try {
+      if (ids.length > IDS_MAX) throw tooMany(ids);
+      return preview("watch", account, { targets: ids.map(videoId), seconds: secs ?? "full video" });
+    } catch (e) { return fail(e); }
   });
 
   server.registerTool("forget", {
@@ -252,7 +265,7 @@ export function registerTools(server: McpServer, source: Source): void {
   }, async ({ video, account, confirm }) => {
     try {
       const id = videoId(video);
-      if (!confirm) return ok({ dry_run: true, action: "remove_from_history", target: id, note: "re-run with confirm:true to apply" });
+      if (!confirm) return preview("remove_from_history", account, { target: id });
       return ok(await source.removeFromHistory(id, account));
     } catch (e) { return fail(e); }
   });
@@ -271,7 +284,7 @@ export function registerTools(server: McpServer, source: Source): void {
       const id = videoId(video);
       const sc = scope ?? "video";
       const action = sc === "channel" ? "block_channel" : "not_interested";
-      if (!confirm) return ok({ dry_run: true, action, target: id, note: "re-run with confirm:true to apply" });
+      if (!confirm) return preview(action, account, { target: id });
       return ok(await source.notInterested(id, sc, account));
     } catch (e) { return fail(e); }
   });
