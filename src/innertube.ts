@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { Innertube } from "youtubei.js";
 import { readYoutubeCookie, cookiesDbPath } from "./cookies.js";
-import { loadAccounts, resolveAccount, type AccountsConfig } from "./accounts.js";
+import { loadAccounts, resolveAccount, type Account, type AccountsConfig } from "./accounts.js";
 import {
   type Source, type Page, type VideoItem, type VideoDetail, type TranscriptResult,
   type CommentItem, type ChannelInfo, type StatusReport, type SearchOpts,
@@ -110,7 +110,7 @@ type Entry = { yt: Innertube; mode: "cookie" | "anon"; cookieDb?: string };
 
 export class InnertubeSource implements Source {
   #accounts: AccountsConfig = loadAccounts();
-  #sessions = new Map<string, Entry>();
+  #sessions = new Map<string, Promise<Entry>>();
   // By `${account}:${videoId}`. A block needs the token of the feed that showed the video; the next feed differs.
   #feedTokens = new Map<string, FeedTokens>();
 
@@ -121,18 +121,20 @@ export class InnertubeSource implements Source {
   // Without a cookie the session is anonymous and only public tools work.
   async #session(accountName?: string): Promise<Entry> {
     const { name, account } = resolveAccount(this.#accounts, accountName);
-    const cached = this.#sessions.get(name);
-    if (cached) return cached;
+    let session = this.#sessions.get(name);
+    if (!session) {
+      session = this.#open(account);
+      this.#sessions.set(name, session);
+      session.catch(() => this.#sessions.delete(name));
+    }
+    return session;
+  }
 
-    const cookie = await readYoutubeCookie({ cookie: account.cookie, cookiesDb: account.cookies_db });
-    const yt = cookie
-      ? await Innertube.create({ cookie, account_index: account.account_index, on_behalf_of_user: account.on_behalf_of_user })
-      : await Innertube.create();
-    const entry: Entry = cookie
-      ? { yt, mode: "cookie", cookieDb: account.cookies_db ?? cookiesDbPath() }
-      : { yt, mode: "anon" };
-    this.#sessions.set(name, entry);
-    return entry;
+  async #open(account: Account): Promise<Entry> {
+    const cookie = readYoutubeCookie({ cookie: account.cookie, cookiesDb: account.cookies_db });
+    if (!cookie) return { yt: await Innertube.create(), mode: "anon" };
+    const yt = await Innertube.create({ cookie, account_index: account.account_index, on_behalf_of_user: account.on_behalf_of_user });
+    return { yt, mode: "cookie", cookieDb: account.cookies_db ?? cookiesDbPath() };
   }
 
   #signedIn(e: Entry): boolean {

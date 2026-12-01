@@ -3,7 +3,7 @@ import { readYoutubeCookie } from "./cookies.js";
 
 /** Prints the channels and logins behind the default cookie, with the ids accounts.json needs. */
 export async function listChannels(): Promise<void> {
-  const cookie = await readYoutubeCookie();
+  const cookie = readYoutubeCookie();
   if (!cookie) {
     process.stderr.write("No cookie source found. Log into YouTube in the Firefox profile first, or set YOUTUBE_FEED_MCP_COOKIES_DB.\n");
     return;
