@@ -49,7 +49,7 @@ export function registerTools(server: McpServer, source: Source): void {
   });
 
   server.registerTool("search", {
-    description: "Search YouTube for videos (default), channels or playlists. Top results only (first page). Compact items with their url. sort=view_count puts popular ones first. duration: short is under 3 minutes, medium 3 to 20, long over 20. Read-only. limit clamped 1..50.",
+    description: "Search YouTube for videos (default), channels or playlists. Top results only (first page). Compact items with their url. sort=view_count puts popular ones first; with upload_date=week it stands in for the trending page YouTube dropped. duration: short is under 3 minutes, medium 3 to 20, long over 20. Read-only. limit clamped 1..50.",
     inputSchema: {
       query: z.string().min(1),
       type: z.enum(["video", "channel", "playlist"]).optional(),
@@ -85,15 +85,6 @@ export function registerTools(server: McpServer, source: Source): void {
     annotations: { ...read, title: "Transcript" },
   }, async ({ ids, lang, format }) =>
     each(ids, (id) => source.transcript(id, lang, format ?? "text", TRANSCRIPT_CHARS, TRANSCRIPT_SEGMENTS)));
-
-  server.registerTool("trending", {
-    description: "Trending videos. Compact list with watch urls. Read-only. May require sign-in: YouTube gates the trending feed for some anonymous sessions. limit clamped 1..50.",
-    inputSchema: { limit: z.number().int().optional() },
-    annotations: { ...read, title: "Trending" },
-  }, async ({ limit }) => {
-    try { return ok(await source.trending(clamp(limit, 1, LIST_MAX, 25))); }
-    catch (e) { return fail(e); }
-  });
 
   server.registerTool("channel", {
     description: "A channel's info or recent uploads. id is a channel id (UC...), @handle, or channel URL. action=info|videos. Read-only. limit clamped 1..50.",
@@ -291,7 +282,7 @@ export function registerTools(server: McpServer, source: Source): void {
 }
 
 export const TOOL_NAMES = [
-  "status", "search", "video_info", "transcript", "trending", "channel",
+  "status", "search", "video_info", "transcript", "channel",
   "comments", "accounts", "home_feed", "history", "subscriptions", "library",
   "rate", "subscribe", "comment", "forget", "watch", "not_interested",
 ] as const;

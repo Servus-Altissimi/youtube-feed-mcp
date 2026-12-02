@@ -42,9 +42,6 @@ export class FakeSource implements Source {
       : { id, format, text: "hi there", truncated: false };
   }
 
-  async trending(limit: number): Promise<Page<VideoItem>> {
-    return this.rec("trending", limit, page(ids(limit).map(item)));
-  }
 
   async channelInfo(ref: string): Promise<ChannelInfo> {
     return this.rec("channelInfo", ref, { id: "UC0000000000000000000000", name: "chan", url: "https://www.youtube.com/channel/UC0000000000000000000000" });

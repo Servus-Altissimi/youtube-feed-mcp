@@ -67,13 +67,7 @@ describe("transcript", () => {
   });
 });
 
-describe("trending + channel + comments", () => {
-  it("trending clamps", async () => {
-    const fake = new FakeSource();
-    const c = await connect(fake);
-    await c.callTool({ name: "trending", arguments: { limit: 999 } });
-    expect(fake.calls.find((x) => x[0] === "trending")![1]).toBe(50);
-  });
+describe("channel + comments", () => {
   it("channel videos action", async () => {
     const c = await connect(new FakeSource());
     const r: any = await c.callTool({ name: "channel", arguments: { action: "videos", id: "UC0000000000000000000000" } });

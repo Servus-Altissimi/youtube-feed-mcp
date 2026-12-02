@@ -294,11 +294,6 @@ export class InnertubeSource implements Source {
     return { id, language, format, text: t.text, truncated: t.truncated };
   }
 
-  // YouTube retired the Trending page (FEtrending now 400s) and youtubei.js 17+ dropped getTrending.
-  async trending(_limit: number): Promise<Page<VideoItem>> {
-    throw new Error("YouTube retired the trending feed; use search with sort=view_count and upload_date=week instead");
-  }
-
   async channelInfo(ref: string): Promise<ChannelInfo> {
     const yt = await this.#yt();
     const ch = await this.#channel(yt, ref);

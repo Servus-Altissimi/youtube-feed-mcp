@@ -88,7 +88,6 @@ export interface Source {
   search(query: string, opts: SearchOpts): Promise<Page<VideoItem | ChannelInfo | PlaylistItem>>;
   videoInfo(id: string, includeRelated: boolean): Promise<VideoDetail>;
   transcript(id: string, lang: string | undefined, format: "text" | "segments", maxChars: number, maxSegments: number): Promise<TranscriptResult>;
-  trending(limit: number): Promise<Page<VideoItem>>;
   channelInfo(ref: string): Promise<ChannelInfo>;
   channelVideos(ref: string, limit: number): Promise<Page<VideoItem>>;
   comments(video: string, limit: number, sort: "top" | "newest"): Promise<Page<CommentItem>>;

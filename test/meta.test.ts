@@ -4,7 +4,7 @@ import { TOOL_NAMES, WRITE_NAMES } from "../src/tools/index.js";
 
 // A new tool belongs here once it has a test.
 const TESTED = [
-  "status", "search", "video_info", "transcript", "trending", "channel",
+  "status", "search", "video_info", "transcript", "channel",
   "comments", "accounts", "home_feed", "history", "subscriptions", "library",
   "rate", "subscribe", "comment", "forget", "watch", "not_interested",
 ].sort();
