@@ -1,10 +1,10 @@
 import { createRequire } from "node:module";
-import { Innertube } from "youtubei.js";
+import { Innertube, type Types } from "youtubei.js";
 import { readYoutubeCookie, cookiesDbPath } from "./cookies.js";
 import { loadAccounts, resolveAccount, type Account, type AccountsConfig } from "./accounts.js";
 import {
   type Source, type Page, type VideoItem, type VideoDetail, type TranscriptResult,
-  type CommentItem, type ChannelInfo, type StatusReport, type SearchOpts,
+  type CommentItem, type ChannelInfo, type PlaylistItem, type StatusReport, type SearchOpts,
   type Rating, type WriteResult,
   NotSignedIn,
 } from "./source.js";
@@ -106,6 +106,49 @@ function collectVideos(root: any, limit: number): VideoItem[] {
   return out;
 }
 
+function fromChannel(node: any): ChannelInfo {
+  // The library reads the handle into subscriber_count and the subscribers into video_count.
+  const counts = [txt(node.subscriber_count), txt(node.video_count)];
+  return {
+    id: node.id,
+    name: txt(node.author?.name) ?? "",
+    handle: counts.find((c) => c?.startsWith("@")),
+    subscribers: counts.find((c) => /subscriber/i.test(c ?? "")),
+    description: txt(node.description_snippet),
+    url: `https://www.youtube.com/channel/${node.id}`,
+  };
+}
+
+function fromPlaylist(node: any): PlaylistItem {
+  const id = node?.content_id ?? node?.id ?? "";
+  return {
+    id,
+    title: txt(node?.metadata?.title) ?? txt(node?.title) ?? "",
+    channel: txt(node?.metadata?.metadata?.metadata_rows?.[0]?.metadata_parts?.[0]?.text),
+    videos: typeof node?.video_count === "number" ? node.video_count : undefined,
+    url: `https://www.youtube.com/playlist?list=${id}`,
+  };
+}
+
+const DURATIONS = { short: "under_three_mins", medium: "three_to_twenty_mins", long: "over_twenty_mins" } as const;
+
+export function searchFilters({ type = "video", sort, upload_date, duration }: SearchOpts): Types.SearchFilters {
+  return {
+    type,
+    ...(sort && { prioritize: sort === "view_count" ? "popularity" : "relevance" }),
+    ...(upload_date && { upload_date }),
+    ...(duration && { duration: DURATIONS[duration] }),
+  };
+}
+
+export function searchItems({ videos, results }: { videos: any[]; results: any[] }, { type, limit }: SearchOpts): Array<VideoItem | ChannelInfo | PlaylistItem> {
+  if (type === "channel") return results.filter((n) => n.type === "Channel").slice(0, limit).map(fromChannel);
+  if (type === "playlist") {
+    return results.filter((n) => n.type === "LockupView" && n.content_type !== "VIDEO").slice(0, limit).map(fromPlaylist);
+  }
+  return collectVideos(videos, limit);
+}
+
 type Entry = { yt: Innertube; mode: "cookie" | "anon"; cookieDb?: string };
 
 export class InnertubeSource implements Source {
@@ -182,16 +225,10 @@ export class InnertubeSource implements Source {
     return report;
   }
 
-  async search(query: string, opts: SearchOpts): Promise<Page<VideoItem>> {
+  async search(query: string, opts: SearchOpts): Promise<Page<VideoItem | ChannelInfo | PlaylistItem>> {
     const yt = await this.#yt();
-    const filters: any = {};
-    if (opts.type && opts.type !== "all") filters.type = opts.type;
-    if (opts.sort) filters.sort_by = opts.sort;
-    if (opts.upload_date) filters.upload_date = opts.upload_date;
-    if (opts.duration) filters.duration = opts.duration;
-    const res: any = await yt.search(query, filters);
-    const items = collectVideos({ videos: res.videos ?? res.results }, opts.limit);
-    return { count: items.length, items, continuation: res.has_continuation ? "next" : undefined };
+    const items = searchItems(await yt.search(query, searchFilters(opts)), opts);
+    return { count: items.length, items };
   }
 
   async videoInfo(id: string, includeRelated: boolean): Promise<VideoDetail> {
@@ -366,14 +403,11 @@ export class InnertubeSource implements Source {
     return this.#paged(await yt.getSubscriptionsFeed(), limit, (f) => f.videos);
   }
 
-  async playlists(limit: number, account?: string): Promise<Page<{ id: string; title: string; videos?: number; url: string }>> {
+  async playlists(limit: number, account?: string): Promise<Page<PlaylistItem>> {
     const yt = await this.#authed(account);
     const res: any = await yt.getPlaylists();
     const pls: any[] = res?.playlists ?? res?.contents ?? [];
-    const items = pls.slice(0, limit).map((p) => {
-      const id = p?.content_id ?? p?.id ?? "";
-      return { id, title: txt(p?.metadata?.title) ?? txt(p?.title) ?? "", videos: typeof p?.video_count === "number" ? p.video_count : undefined, url: `https://www.youtube.com/playlist?list=${id}` };
-    });
+    const items = pls.slice(0, limit).map(fromPlaylist);
     return { count: items.length, items };
   }
 

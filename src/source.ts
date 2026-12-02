@@ -50,10 +50,17 @@ export interface ChannelInfo {
   url: string;
 }
 
+export interface PlaylistItem {
+  id: string;
+  title: string;
+  channel?: string;
+  videos?: number;
+  url: string;
+}
+
 export interface Page<T> {
   count: number;
   items: T[];
-  continuation?: string;
 }
 
 export interface StatusReport {
@@ -67,21 +74,18 @@ export interface StatusReport {
   detail?: string;
 }
 
-export type SearchType = "video" | "channel" | "playlist" | "all";
-
 export interface SearchOpts {
-  type?: SearchType;
+  type?: "video" | "channel" | "playlist";
   limit: number;
-  sort?: "relevance" | "rating" | "upload_date" | "view_count";
-  upload_date?: "hour" | "today" | "week" | "month" | "year";
+  sort?: "relevance" | "view_count";
+  upload_date?: "today" | "week" | "month" | "year";
   duration?: "short" | "medium" | "long";
-  continuation?: string;
 }
 
 /** Everything that touches the network. Tests swap in a fake. */
 export interface Source {
   status(): Promise<StatusReport>;
-  search(query: string, opts: SearchOpts): Promise<Page<VideoItem>>;
+  search(query: string, opts: SearchOpts): Promise<Page<VideoItem | ChannelInfo | PlaylistItem>>;
   videoInfo(id: string, includeRelated: boolean): Promise<VideoDetail>;
   transcript(id: string, lang: string | undefined, format: "text" | "segments", maxChars: number, maxSegments: number): Promise<TranscriptResult>;
   trending(limit: number): Promise<Page<VideoItem>>;
@@ -92,7 +96,7 @@ export interface Source {
   history(limit: number, account?: string): Promise<Page<VideoItem>>;
   subscriptionChannels(limit: number, account?: string): Promise<Page<ChannelInfo>>;
   subscriptionFeed(limit: number, account?: string): Promise<Page<VideoItem>>;
-  playlists(limit: number, account?: string): Promise<Page<{ id: string; title: string; videos?: number; url: string }>>;
+  playlists(limit: number, account?: string): Promise<Page<PlaylistItem>>;
   playlistItems(id: string, limit: number, account?: string): Promise<Page<VideoItem>>;
   liked(limit: number, account?: string): Promise<Page<VideoItem>>;
   watchLater(limit: number, account?: string): Promise<Page<VideoItem>>;

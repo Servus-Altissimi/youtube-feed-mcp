@@ -49,13 +49,13 @@ export function registerTools(server: McpServer, source: Source): void {
   });
 
   server.registerTool("search", {
-    description: "Search YouTube. Top results only (first page). Compact items with the watch url. Read-only. limit clamped 1..50.",
+    description: "Search YouTube for videos (default), channels or playlists. Top results only (first page). Compact items with their url. sort=view_count puts popular ones first. duration: short is under 3 minutes, medium 3 to 20, long over 20. Read-only. limit clamped 1..50.",
     inputSchema: {
       query: z.string().min(1),
-      type: z.enum(["video", "channel", "playlist", "all"]).optional(),
+      type: z.enum(["video", "channel", "playlist"]).optional(),
       limit: z.number().int().optional(),
-      sort: z.enum(["relevance", "rating", "upload_date", "view_count"]).optional(),
-      upload_date: z.enum(["hour", "today", "week", "month", "year"]).optional(),
+      sort: z.enum(["relevance", "view_count"]).optional(),
+      upload_date: z.enum(["today", "week", "month", "year"]).optional(),
       duration: z.enum(["short", "medium", "long"]).optional(),
     },
     annotations: { ...read, title: "Search" },
